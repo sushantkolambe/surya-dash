@@ -1,0 +1,31 @@
+name: Sync daily history
+
+on:
+  schedule:
+    - cron: "30 0 * * *" # 06:00 IST, once yesterday's total is final
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency: sync-daily
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      # Fills every missing day up to yesterday, so a failed night is caught up on the next run.
+      - run: node scripts/sync-daily.mjs
+        env:
+          GROWATT_TOKEN: ${{ secrets.GROWATT_TOKEN }}
+      - name: Commit data/daily.csv if it changed
+        run: |
+          git diff --quiet -- data/daily.csv && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Sync daily production" -- data/daily.csv
+          git push
