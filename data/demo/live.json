@@ -1,0 +1,10 @@
+{
+ "current_power": 0,
+ "today_energy": "8.7",
+ "monthly_energy": "94.7",
+ "yearly_energy": "3482.2",
+ "total_energy": "13427.6",
+ "carbon_offset": "37.9",
+ "peak_power_actual": 3,
+ "last_update_time": "2026-12-11 17:46:15"
+}

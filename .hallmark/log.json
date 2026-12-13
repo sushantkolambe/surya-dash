@@ -1,0 +1,69 @@
+[
+ {
+  "scope": "app",
+  "shape": "app screen, one viewport",
+  "theme": "solstice",
+  "axes": "light/display-serif/warm",
+  "nav": "top bar, wordmark only",
+  "footer": "one source line in the grid",
+  "imagery": "none",
+  "photos": [],
+  "signature": "365-day grid in sunlight gold",
+  "sections": [
+   "now + figures",
+   "today",
+   "year grid",
+   "history"
+  ],
+  "waived": [
+   "gold fills chart marks"
+  ],
+  "prompt": "retheme to Solstice, fit one screen",
+  "date": "2026-12-11",
+  "mode": "build"
+ },
+ {
+  "scope": "app",
+  "shape": "app screen",
+  "theme": "coral",
+  "axes": "light/grotesk-sans/warm",
+  "nav": "top bar, wordmark only",
+  "footer": "one source line",
+  "imagery": "none",
+  "photos": [],
+  "signature": "365-day production grid",
+  "sections": [
+   "now",
+   "today",
+   "figures",
+   "year grid",
+   "history"
+  ],
+  "waived": [],
+  "prompt": "retheme phase 1 to Coral",
+  "date": "2026-12-11",
+  "mode": "build"
+ },
+ {
+  "scope": "app",
+  "shape": "app screen",
+  "theme": "console",
+  "axes": "dark/grotesk-sans/chromatic-amber",
+  "nav": "top bar, wordmark only",
+  "footer": "one source line",
+  "imagery": "none",
+  "photos": [],
+  "signature": "365-day production grid",
+  "sections": [
+   "now",
+   "today",
+   "figures",
+   "year grid",
+   "history"
+  ],
+  "waived": [],
+  "prompt": "rooftop solar dashboard phase 1, technical tone",
+  "date": "2026-12-11",
+  "mode": "build"
+ }
+]
