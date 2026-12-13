@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- Half sun on a horizon, the loading mark, drawn on a 2-unit grid so it lands on whole pixels at 16px.
+       Hex copies of tokens.css (an icon file cannot read CSS variables):
+       #f6e9d5 = token color-paper, #3a1e0e = token color-ink, #de9c31 = token color-gold. -->
+  <rect x="1" y="1" width="30" height="30" fill="#f6e9d5" stroke="#3a1e0e" stroke-width="2" />
+  <g fill="#de9c31">
+    <path d="M8 22 A8 8 0 0 1 24 22 Z" />
+    <rect x="14" y="6" width="4" height="4" />
+    <rect x="6" y="12" width="4" height="4" />
+    <rect x="22" y="12" width="4" height="4" />
+  </g>
+  <rect x="4" y="22" width="24" height="2" fill="#3a1e0e" />
+</svg>
