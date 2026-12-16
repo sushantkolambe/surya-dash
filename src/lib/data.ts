@@ -3,11 +3,11 @@ import path from "node:path";
 import { cacheLife } from "next/cache";
 import { connection } from "next/server";
 import { parseDaily, type Day } from "./daily";
+import { isStale, withLatest } from "./latest";
 import demoLive from "../../data/demo/live.json";
 import demoPower from "../../data/demo/power.json";
 
 const API = "https://openapi.growatt.com/v1/";
-const STALE_MS = 30 * 60 * 1000;
 
 type GrowattLive = typeof demoLive;
 type GrowattPower = { time: string; power: number | null }[];
@@ -20,7 +20,7 @@ export type Live = {
   totalKwh: number;
   capacityKw: number;
   updated: string; // plant-local time as Growatt writes it, "YYYY-MM-DD HH:mm:ss"
-  stale: boolean; // no new reading for 30 minutes when we last asked
+  stale: boolean; // no new reading for an hour when we last asked
 };
 export type PowerPoint = { time: string; watts: number };
 export type Result<T> = { ok: true; data: T; demo: boolean } | { ok: false; error: string };
@@ -58,7 +58,7 @@ function toLive(raw: GrowattLive, now: number): Live {
     capacityKw: Number(raw.peak_power_actual),
     updated: raw.last_update_time,
     // shortcut: assumes the plant reports in IST, true for this plant; read its timezone if that changes
-    stale: now - Date.parse(`${raw.last_update_time.replace(" ", "T")}+05:30`) > STALE_MS,
+    stale: isStale(raw.last_update_time, now),
   };
 }
 
@@ -99,7 +99,8 @@ export async function getLive(): Promise<Result<Live>> {
     if (!lastGood.live) return failed(err);
     console.warn(`Growatt live reading failed, showing the last good one: ${failed(err).error}`);
   }
-  return { ok: true, demo, data: lastGood.live };
+  const power = await getTodayPower();
+  return { ok: true, demo, data: power.ok ? withLatest(lastGood.live, power.data, Date.now()) : lastGood.live };
 }
 
 export async function getTodayPower(): Promise<Result<PowerPoint[]>> {

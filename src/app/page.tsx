@@ -68,7 +68,7 @@ async function Now() {
             Last reading <span className="text-ink-2 tabular-nums">{readingTime(d.updated)}</span>
           </p>
           {live.demo && <span className="chip w-fit">Demo data, captured {readingTime(d.updated)}</span>}
-          {d.stale && <span className="chip w-fit">No new reading for over 30 minutes</span>}
+          {d.stale && <span className="chip w-fit">No new reading for over an hour</span>}
         </div>
       </div>
       <dl className="mt-auto grid grid-cols-2 gap-x-4 gap-y-3 border-t border-gold pt-3">
