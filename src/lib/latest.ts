@@ -1,0 +1,23 @@
+// Growatt's cloud runs 30 to 50 minutes behind the inverter (seen 16 Dec), so only an hour's silence means trouble
+const STALE_MS = 60 * 60 * 1000;
+const SAME_UPLOAD_MS = 30 * 60 * 1000;
+
+/** Growatt writes plant-local times; this plant reports in IST. */
+const ist = (time: string) => Date.parse(`${time.replace(" ", "T")}+05:30`);
+export const isStale = (time: string, now: number) => now - ist(time) > STALE_MS;
+
+type Reading = { watts: number; updated: string; stale: boolean };
+
+/**
+ * plant/data's current_power reads 0 even while the plant produces (seen 16 Dec: 0 W at 10:31, curve 1.3 kW),
+ * so watts come from the 5-minute power curve's newest point when it is from the same upload window.
+ */
+export function withLatest<T extends Reading>(live: T, points: { time: string; watts: number }[], now: number): T {
+  const last = points.at(-1);
+  if (!last) return live;
+  const updated = last.time.length === 16 ? `${last.time}:00` : last.time;
+  if (updated > live.updated) return { ...live, watts: last.watts, updated, stale: isStale(updated, now) };
+  // an older point only stands in for a reading taken in the same half hour, never for last evening's curve
+  if (ist(live.updated) - ist(updated) <= SAME_UPLOAD_MS) return { ...live, watts: last.watts };
+  return live;
+}
