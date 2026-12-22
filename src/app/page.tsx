@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import { PowerCurve, YearGrid, kwhFmt } from "@/components/Charts";
 import { RadialProgress } from "@/components/ui/RadialProgress";
 import { HistoryCard, type Series } from "@/components/HistoryCard";
-import { getDaily, getLive, getTodayPower, tariff } from "@/lib/data";
+import { getDaily, getForecast, getLive, getTodayPower, tariff } from "@/lib/data";
 import { aggregate, RANGES, type Range } from "@/lib/daily";
 
 const inr = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 });
@@ -100,13 +100,19 @@ async function Now() {
 }
 
 async function Today() {
-  const [live, power] = await Promise.all([getLive(), getTodayPower()]);
+  const [live, power, forecast] = await Promise.all([getLive(), getTodayPower(), getForecast()]);
+  const f = forecast.ok ? forecast.data : null;
   return (
     <>
       <Head id="today" title="Today">
         {live.ok && (
           <p className="small">
             <span className="text-ink-2 tabular-nums">{kwhFmt.format(live.data.todayKwh)} kWh</span> so far
+            {f && (
+              <>
+                {" "}of <span className="text-ink-2 tabular-nums">{kwhFmt.format(f.todayKwh)} kWh</span> expected
+              </>
+            )}
           </p>
         )}
       </Head>
@@ -115,8 +121,15 @@ async function Today() {
       ) : power.data.length === 0 ? (
         <p className="text-muted">No production yet today. The curve starts at sunrise.</p>
       ) : (
-        <PowerCurve points={power.data} capacityW={(live.ok ? live.data.capacityKw : 3) * 1000} />
+        <PowerCurve points={power.data} capacityW={(live.ok ? live.data.capacityKw : 3) * 1000} expected={f?.curve} />
       )}
+      {f && (
+        <p className="small">
+          Dashed line: expected from the Open-Meteo forecast, scaled by the last 30 days. Tomorrow about{" "}
+          <span className="text-ink-2 tabular-nums">{kwhFmt.format(f.tomorrowKwh)} kWh</span>.
+        </p>
+      )}
+      {!forecast.ok && <p className="small">No forecast right now: {forecast.error}.</p>}
     </>
   );
 }
@@ -151,7 +164,8 @@ async function Year() {
 async function History({ searchParams }: { searchParams: PageProps<"/">["searchParams"] }) {
   const { range: raw } = await searchParams;
   const range: Range = RANGES.includes(raw as Range) ? (raw as Range) : "day";
-  const daily = await getDaily();
+  const [daily, forecast] = await Promise.all([getDaily(), getForecast()]);
+  const past = forecast.ok ? forecast.data?.pastKwh : undefined;
   if (!daily.ok) return <Failure what="the daily history" error={daily.error} />;
   if (!daily.data.length) return <p className="text-muted">No daily history yet. Run npm run sync to fill data/daily.csv.</p>;
   const series = Object.fromEntries(
@@ -163,6 +177,8 @@ async function History({ searchParams }: { searchParams: PageProps<"/">["searchP
         labels: bars.map((b) => b.label),
         total: bars.reduce((sum, b) => sum + b.kwh, 0),
         best: { label: best.label, kwh: best.kwh },
+        // only days reach back into the forecast's 31 days
+        expected: r === "day" && past ? bars.map((b) => past[b.key] ?? null) : undefined,
       };
       return [r, s];
     }),
@@ -237,7 +253,7 @@ export default function Page({ searchParams }: PageProps<"/">) {
             <Now />
           </Suspense>
         </section>
-        <Well id="today" delay="80ms" title="Today" span="max-lg:min-h-66 lg:col-span-4 lg:row-start-1" fill="h-40 flex-1">
+        <Well id="today" delay="80ms" title="Today" span="max-lg:min-h-91 lg:col-span-4 lg:row-start-1" fill="h-40 flex-1">
           <Today />
         </Well>
         <Well id="year" delay="160ms" title="Last 365 days" span="lg:col-span-8 lg:row-start-2" fill="aspect-[772/114]">

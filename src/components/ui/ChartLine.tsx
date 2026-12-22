@@ -4,8 +4,9 @@
 // Kept: the smooth line, the dotted area under it, the draw-in, the pulsing marker on the last point,
 // the snapping crosshair with a tooltip, and arrow-key stepping.
 // Changed: the fetch lacked its chart-kit helpers, so this is one self-contained file; CSS animations replace the
-// motion package; x is a number (minutes), so a half-finished day fills only its part of the axis; one series,
-// so no legend; the headline and card are left to the page; Solstice tokens replace the dark theme.
+// motion package; x is a number (minutes), so a half-finished day fills only its part of the axis; one series plus
+// an optional dashed expected line, labelled by the page; the headline and card are left to the page; Solstice tokens
+// replace the dark theme.
 
 import * as React from "react";
 import { smoothPath, type Point } from "@/lib/smooth";
@@ -15,6 +16,8 @@ type Tick = { at: number; label: string };
 
 type Props = {
   points: LinePoint[];
+  /** A dashed reference line behind the series, such as the forecast. */
+  expected?: { x: number; y: number }[];
   xMin: number;
   xMax: number;
   yMax: number;
@@ -25,7 +28,7 @@ type Props = {
 
 const PAD = { t: 12, r: 14, b: 26, l: 52 };
 
-export function ChartLine({ points, xMin, xMax, yMax, xTicks, yTicks, ariaLabel }: Props) {
+export function ChartLine({ points, expected, xMin, xMax, yMax, xTicks, yTicks, ariaLabel }: Props) {
   const uid = React.useId().replace(/[^a-zA-Z0-9_-]/g, "");
   const box = React.useRef<HTMLDivElement>(null);
   const [size, setSize] = React.useState({ w: 360, h: 200 }); // drawn at this size until measured, so it shows without scripts
@@ -110,6 +113,13 @@ export function ChartLine({ points, xMin, xMax, yMax, xTicks, yTicks, ariaLabel 
         ))}
 
         <path d={area} fill={`url(#${uid}-dots)`} className="animate-chart-reveal motion-reduce:animate-none" />
+        {expected && (
+          // a paper halo under the dashes keeps them readable across the dotted area
+          <g className="fill-none" strokeLinecap="round" strokeLinejoin="round">
+            <path d={smoothPath(expected.map((p) => [xAt(p.x), yAt(p.y)]))} className="stroke-paper-2" strokeWidth={5} />
+            <path d={smoothPath(expected.map((p) => [xAt(p.x), yAt(p.y)]))} className="stroke-ink" strokeWidth={2} strokeDasharray="6 5" />
+          </g>
+        )}
         <path d={line} pathLength={1} strokeDasharray={1} className="animate-chart-draw motion-reduce:animate-none fill-none stroke-ink" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" />
 
         {a && (

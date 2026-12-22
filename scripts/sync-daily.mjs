@@ -3,9 +3,9 @@
 // Local: npm run sync   CI: GROWATT_TOKEN from a secret.
 import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
+import { GROWATT } from "../src/lib/endpoints.ts";
 
 const CSV = fileURLToPath(new URL("../data/daily.csv", import.meta.url));
-const API = "https://openapi.growatt.com/v1/";
 const DAY = 864e5;
 
 const iso = (d) => d.toISOString().slice(0, 10);
@@ -27,14 +27,14 @@ export function mergeRows(existing, incoming) {
   return [...map].sort(([a], [b]) => a.localeCompare(b)).map(([date, kwh]) => ({ date, kwh }));
 }
 
-async function growatt(path, params = {}) {
+async function growatt(url, params = {}) {
   for (let attempt = 1; ; attempt++) {
-    const res = await fetch(`${API}${path}?${new URLSearchParams(params)}`, {
+    const res = await fetch(`${url}?${new URLSearchParams(params)}`, {
       headers: { token: process.env.GROWATT_TOKEN },
     });
     const body = await res.json().catch(() => ({ error_code: -1, error_msg: `HTTP ${res.status}` }));
     if (body.error_code === 0) return body.data;
-    if (attempt === 3) throw new Error(`${path}: ${body.error_code} ${body.error_msg}`);
+    if (attempt === 3) throw new Error(`${url}: ${body.error_code} ${body.error_msg}`);
     await new Promise((r) => setTimeout(r, 5000 * attempt));
   }
 }
@@ -65,14 +65,14 @@ async function main() {
   const next = rows.length ? iso(new Date(Date.parse(`${rows.at(-1).date}T00:00:00Z`) + DAY)) : null;
   if (next && next > yesterday) return console.log(`Up to date through ${rows.at(-1).date}`); // no API call
 
-  const { plants } = await growatt("plant/list");
+  const { plants } = await growatt(GROWATT.plants);
   const plant = plants.find((p) => String(p.plant_id) === process.env.GROWATT_PLANT_ID) ?? plants[0];
   const from = next ?? plant.create_date;
 
   const chunks = from <= yesterday ? windows(from, yesterday) : [];
   console.log(`${chunks.length} request(s) from ${from} to ${yesterday}`);
   for (const [start, end] of chunks) {
-    const data = await growatt("plant/energy", {
+    const data = await growatt(GROWATT.energy, {
       plant_id: plant.plant_id,
       start_date: start,
       end_date: end,
