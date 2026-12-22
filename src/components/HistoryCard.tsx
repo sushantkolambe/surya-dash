@@ -4,7 +4,14 @@ import * as React from "react";
 import { DotGraphCard } from "@/components/ui/DotGraphCard";
 import type { Range } from "@/lib/daily";
 
-export type Series = { data: number[]; labels: string[]; total: number; best: { label: string; kwh: number } };
+export type Series = {
+  data: number[];
+  labels: string[];
+  total: number;
+  best: { label: string; kwh: number };
+  /** Expected kWh per period from the weather, where the forecast reaches back that far. */
+  expected?: (number | null)[];
+};
 
 const LABEL: Record<Range, string> = { day: "30 days", month: "12 months", year: "Years" };
 const BY_LABEL = Object.fromEntries(Object.entries(LABEL).map(([r, l]) => [l, r as Range]));
@@ -23,14 +30,19 @@ export function HistoryCard({ series, initial, synced }: { series: Record<Range,
   };
 
   const s = series[range];
+  const pairs = s.expected?.flatMap((e, i) => (e == null ? [] : [[s.data[i], e]])) ?? [];
+  const vsExpected = pairs.length
+    ? ` Ink ticks: expected from the weather; ${Math.round((pairs.reduce((a, [d]) => a + d, 0) / pairs.reduce((a, [, e]) => a + e, 0)) * 100)}% of it made.`
+    : "";
   return (
     <>
       <DotGraphCard
         title="Produced"
         value={Math.round(s.total)}
         unit="kWh"
-        caption={`Best ${s.best.label}: ${kwh.format(s.best.kwh)} kWh. Synced to ${synced}.`}
+        caption={`Best ${s.best.label}: ${kwh.format(s.best.kwh)} kWh. Synced to ${synced}.${vsExpected}`}
         data={s.data}
+        expected={s.expected}
         labels={s.labels}
         highlight={s.labels.indexOf(s.best.label)}
         tabs={Object.values(LABEL)}
@@ -46,6 +58,7 @@ export function HistoryCard({ series, initial, synced }: { series: Record<Range,
               <tr className="border-b border-ink text-left">
                 <th className="py-1 font-medium">Period</th>
                 <th className="py-1 text-right font-medium">kWh</th>
+                {s.expected && <th className="py-1 text-right font-medium">Expected</th>}
               </tr>
             </thead>
             <tbody>
@@ -53,6 +66,7 @@ export function HistoryCard({ series, initial, synced }: { series: Record<Range,
                 <tr key={l} className="border-b border-rule">
                   <td className="py-1">{l}</td>
                   <td className="py-1 text-right tabular-nums">{kwh.format(s.data[i])}</td>
+                  {s.expected && <td className="py-1 text-right tabular-nums">{s.expected[i] == null ? "" : kwh.format(s.expected[i]!)}</td>}
                 </tr>
               ))}
             </tbody>

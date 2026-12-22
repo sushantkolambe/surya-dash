@@ -18,6 +18,8 @@ type DotGraphCardProps = {
   caption: string;
   data: number[];
   labels: string[];
+  /** A tick per column at the value expected there, such as the forecast; null leaves a column without one. */
+  expected?: (number | null)[];
   /** Index of the column drawn in the accent colour, such as the best period. */
   highlight?: number;
   tabs: string[];
@@ -26,7 +28,7 @@ type DotGraphCardProps = {
   format: (v: number) => string;
 };
 
-export function DotGraphCard({ title, value, unit, caption, data, labels, highlight, tabs, tab, onTabChange, format }: DotGraphCardProps) {
+export function DotGraphCard({ title, value, unit, caption, data, labels, expected, highlight, tabs, tab, onTabChange, format }: DotGraphCardProps) {
   const counter = React.useRef<HTMLSpanElement>(null);
   const shownValue = React.useRef(0);
   const graph = React.useRef<HTMLDivElement>(null);
@@ -60,8 +62,9 @@ export function DotGraphCard({ title, value, unit, caption, data, labels, highli
     return () => ro.disconnect();
   }, []);
 
-  const max = Math.max(...data, 1);
-  const tip = hover == null ? null : { left: `${((hover + 0.5) / data.length) * 100}%`, text: `${labels[hover]} ${format(data[hover])} ${unit}` };
+  const max = Math.max(...data, ...(expected ?? []).map((e) => e ?? 0), 1);
+  const e = hover == null ? null : expected?.[hover];
+  const tip = hover == null ? null : { left: `${((hover + 0.5) / data.length) * 100}%`, text: `${labels[hover]} ${format(data[hover])} ${unit}${e != null ? `, ${format(e)} expected` : ""}` };
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
@@ -112,7 +115,7 @@ export function DotGraphCard({ title, value, unit, caption, data, labels, highli
               <div
                 key={`${tab} ${labels[c]}`} // a new tab remounts the columns, so the dots pop in again
                 onPointerEnter={() => setHover(c)}
-                className={`flex h-full flex-1 cursor-crosshair flex-col-reverse items-center gap-1 transition-opacity duration-300 ${
+                className={`relative flex h-full flex-1 cursor-crosshair flex-col-reverse items-center gap-1 transition-opacity duration-300 ${
                   hover != null && hover !== c ? "opacity-25" : ""
                 }`}
               >
@@ -123,6 +126,9 @@ export function DotGraphCard({ title, value, unit, caption, data, labels, highli
                     style={{ animationDelay: `${c * 20 + i * 40}ms` }}
                   />
                 ))}
+                {expected?.[c] != null && (
+                  <span className="absolute inset-x-px h-0.5 bg-ink" style={{ bottom: `${(expected[c]! / max) * rows * PITCH - 3}px` }} />
+                )}
               </div>
             );
           })}

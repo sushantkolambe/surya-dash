@@ -17,7 +17,7 @@ function niceMax(v: number) {
 const minutes = (time: string) => Number(time.slice(11, 13)) * 60 + Number(time.slice(14, 16));
 
 /** Power through the day, from 06:00 to 19:00, under the system's capacity. Drawn by the client Chart Line. */
-export function PowerCurve({ points, capacityW }: { points: PowerPoint[]; capacityW: number }) {
+export function PowerCurve({ points, capacityW, expected }: { points: PowerPoint[]; capacityW: number; expected?: { minutes: number; watts: number }[] }) {
   const start = 6 * 60, end = 19 * 60;
   const shown = points.filter((p) => minutes(p.time) >= start && minutes(p.time) <= end);
   if (!shown.length) return null;
@@ -25,13 +25,14 @@ export function PowerCurve({ points, capacityW }: { points: PowerPoint[]; capaci
   const top = Math.max(capacityW, niceMax(peak.watts)); // the system's capacity is the honest ceiling
   return (
     <ChartLine
+      expected={expected?.filter((p) => p.minutes >= start && p.minutes <= end).map((p) => ({ x: p.minutes, y: p.watts }))}
       points={shown.map((p) => ({ x: minutes(p.time), y: p.watts, label: p.time.slice(11, 16), value: `${wFmt.format(p.watts)} W` }))}
       xMin={start}
       xMax={end}
       yMax={top}
       xTicks={[6, 9, 12, 15, 18].map((h) => ({ at: h * 60, label: `${String(h).padStart(2, "0")}:00` }))}
       yTicks={[0, top / 2, top].map((v) => ({ at: v, label: v === 0 ? "0" : `${kwhFmt.format(v / 1000)} kW` }))}
-      ariaLabel={`Power through the day. Peak ${wFmt.format(peak.watts)} watts at ${peak.time.slice(11, 16)}, latest ${wFmt.format(shown.at(-1)!.watts)} watts at ${shown.at(-1)!.time.slice(11, 16)}.`}
+      ariaLabel={`Power through the day. Peak ${wFmt.format(peak.watts)} watts at ${peak.time.slice(11, 16)}, latest ${wFmt.format(shown.at(-1)!.watts)} watts at ${shown.at(-1)!.time.slice(11, 16)}.${expected?.length ? ` Forecast peak ${wFmt.format(Math.max(...expected.map((p) => p.watts)))} watts.` : ""}`}
     />
   );
 }
