@@ -21,3 +21,17 @@ export function withLatest<T extends Reading>(live: T, points: { time: string; w
   if (ist(live.updated) - ist(updated) <= SAME_UPLOAD_MS) return { ...live, watts: last.watts };
   return live;
 }
+
+const FADING_WATTS = 100; // the last upload before the inverter switches off is about 15 W (seen 11 to 18 Dec)
+
+/**
+ * The inverter switches off after sunset without ever sending a 0, so its last few watts would stay up all night.
+ * An hour of silence means it stopped for the night when it is dark (20:00 to 07:00), or when it is evening or early
+ * morning and the last reading was already fading. Silence by day, or after a strong reading, stays a stale reading.
+ */
+export function settleForNight<T extends Reading>(live: T, now: number): T & { asleep: boolean } {
+  const stale = isStale(live.updated, now); // asked again here, as the cached answer can be minutes old
+  const hour = new Date(now + 5.5 * 60 * 60 * 1000).getUTCHours(); // IST
+  const asleep = stale && (hour >= 20 || hour < 7 || ((hour >= 17 || hour < 8) && live.watts < FADING_WATTS));
+  return asleep ? { ...live, watts: 0, stale: false, asleep } : { ...live, stale, asleep };
+}

@@ -68,6 +68,7 @@ async function Now() {
             Last reading <span className="text-ink-2 tabular-nums">{readingTime(d.updated)}</span>
           </p>
           {live.demo && <span className="chip w-fit">Demo data, captured {readingTime(d.updated)}</span>}
+          {d.asleep && <span className="chip w-fit">Stopped for the night</span>}
           {d.stale && <span className="chip w-fit">No new reading for over an hour</span>}
         </div>
       </div>
@@ -121,7 +122,7 @@ async function Today() {
       ) : power.data.length === 0 ? (
         <p className="text-muted">No production yet today. The curve starts at sunrise.</p>
       ) : (
-        <PowerCurve points={power.data} capacityW={(live.ok ? live.data.capacityKw : 3) * 1000} expected={f?.curve} />
+        <PowerCurve points={power.data} expected={f?.curve} />
       )}
       {f && (
         <p className="small">
@@ -256,11 +257,11 @@ export default function Page({ searchParams }: PageProps<"/">) {
         <Well id="today" delay="80ms" title="Today" span="max-lg:min-h-91 lg:col-span-4 lg:row-start-1" fill="h-40 flex-1">
           <Today />
         </Well>
-        <Well id="year" delay="160ms" title="Last 365 days" span="lg:col-span-8 lg:row-start-2" fill="aspect-[772/114]">
-          <Year />
-        </Well>
-        <Well id="history" delay="240ms" title="History" span="lg:col-span-4 lg:col-start-9 lg:row-span-2 lg:row-start-1" fill="h-[300px] flex-1">
+        <Well id="history" delay="160ms" title="History" span="lg:col-span-4 lg:col-start-9 lg:row-span-2 lg:row-start-1" fill="h-[300px] flex-1">
           <History searchParams={searchParams} />
+        </Well>
+        <Well id="year" delay="240ms" title="Last 365 days" span="lg:col-span-8 lg:row-start-2" fill="aspect-[772/114]">
+          <Year />
         </Well>
         <p className="small lg:col-span-12 lg:row-start-3">
           Readings from the Growatt cloud, refreshed every 5 minutes. Daily history is synced nightly into data/daily.csv.
