@@ -4,7 +4,7 @@ import { cacheLife } from "next/cache";
 import { connection } from "next/server";
 import { parseDaily, type Day } from "@/lib/daily";
 import { GROWATT, OPEN_METEO_FORECAST } from "@/lib/endpoints";
-import { isStale, withLatest } from "@/lib/latest";
+import { isStale, settleForNight, withLatest } from "@/lib/latest";
 import { calibrate, expectedCurve, sunPerDay, type Hourly } from "@/lib/forecast";
 import demoLive from "@data/demo/live.json";
 import demoPower from "@data/demo/power.json";
@@ -20,7 +20,8 @@ export type Live = {
   totalKwh: number;
   capacityKw: number;
   updated: string; // plant-local time as Growatt writes it, "YYYY-MM-DD HH:mm:ss"
-  stale: boolean; // no new reading for an hour when we last asked
+  stale: boolean; // no new reading for an hour, when there should be one
+  asleep?: boolean; // the inverter has switched off for the night, so watts is 0
 };
 export type PowerPoint = { time: string; watts: number };
 export type Result<T> = { ok: true; data: T; demo: boolean } | { ok: false; error: string };
@@ -102,7 +103,8 @@ export async function getLive(): Promise<Result<Live>> {
     console.warn(`Growatt live reading failed, showing the last good one: ${failed(err).error}`);
   }
   const power = await getTodayPower();
-  return { ok: true, demo, data: power.ok ? withLatest(lastGood.live, power.data, Date.now()) : lastGood.live };
+  const now = Date.now();
+  return { ok: true, demo, data: settleForNight(power.ok ? withLatest(lastGood.live, power.data, now) : lastGood.live, now) };
 }
 
 export async function getTodayPower(): Promise<Result<PowerPoint[]>> {

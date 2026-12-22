@@ -7,22 +7,16 @@ export const kwhFmt = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 1 
 const wFmt = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 0 });
 const axis = "fill-muted font-outlier text-[13px]"; // SVG units: the year grid scales near 1:1 at desktop widths
 
-/** Rounds up to 1, 2 or 5 times a power of ten, so the top tick reads cleanly. */
-function niceMax(v: number) {
-  if (v <= 0) return 1;
-  const p = 10 ** Math.floor(Math.log10(v));
-  return ([1, 2, 5, 10].find((m) => m * p >= v) ?? 10) * p;
-}
-
 const minutes = (time: string) => Number(time.slice(11, 13)) * 60 + Number(time.slice(14, 16));
 
-/** Power through the day, from 06:00 to 19:00, under the system's capacity. Drawn by the client Chart Line. */
-export function PowerCurve({ points, capacityW, expected }: { points: PowerPoint[]; capacityW: number; expected?: { minutes: number; watts: number }[] }) {
-  const start = 6 * 60, end = 19 * 60;
+/** Power through the day, from 05:30 to 19:30. Drawn by the client Chart Line. */
+export function PowerCurve({ points, expected }: { points: PowerPoint[]; expected?: { minutes: number; watts: number }[] }) {
+  const start = 5.5 * 60, end = 19.5 * 60; // the longest summer day here, sunrise to sunset
   const shown = points.filter((p) => minutes(p.time) >= start && minutes(p.time) <= end);
   if (!shown.length) return null;
   const peak = shown.reduce((a, b) => (b.watts > a.watts ? b : a), shown[0]);
-  const top = Math.max(capacityW, niceMax(peak.watts)); // the system's capacity is the honest ceiling
+  // 2 kW fits this system's usual day; a stronger one grows the axis by half a kW at a time, so no line is ever cut off
+  const top = Math.max(2000, Math.ceil(Math.max(peak.watts, ...(expected ?? []).map((p) => p.watts)) / 500) * 500);
   return (
     <ChartLine
       expected={expected?.filter((p) => p.minutes >= start && p.minutes <= end).map((p) => ({ x: p.minutes, y: p.watts }))}
@@ -31,7 +25,7 @@ export function PowerCurve({ points, capacityW, expected }: { points: PowerPoint
       xMax={end}
       yMax={top}
       xTicks={[6, 9, 12, 15, 18].map((h) => ({ at: h * 60, label: `${String(h).padStart(2, "0")}:00` }))}
-      yTicks={[0, top / 2, top].map((v) => ({ at: v, label: v === 0 ? "0" : `${kwhFmt.format(v / 1000)} kW` }))}
+      yTicks={[0, 1000, 2000, 3000].filter((v) => v <= top).map((v) => ({ at: v, label: v === 0 ? "0" : `${kwhFmt.format(v / 1000)} kW` }))}
       ariaLabel={`Power through the day. Peak ${wFmt.format(peak.watts)} watts at ${peak.time.slice(11, 16)}, latest ${wFmt.format(shown.at(-1)!.watts)} watts at ${shown.at(-1)!.time.slice(11, 16)}.${expected?.length ? ` Forecast peak ${wFmt.format(Math.max(...expected.map((p) => p.watts)))} watts.` : ""}`}
     />
   );
