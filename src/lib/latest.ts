@@ -9,6 +9,15 @@ export const isStale = (time: string, now: number) => now - ist(time) > STALE_MS
 type Reading = { watts: number; updated: string; stale: boolean };
 
 /**
+ * Growatt keeps yesterday's total as today's until the inverter wakes, so a reading from an earlier day means 0 so far.
+ * Ask before withLatest, whose curve point can carry today's date beside a total still from yesterday.
+ */
+export function sinceMidnight<T extends { updated: string; todayKwh: number }>(live: T, now: number): T {
+  const today = new Date(now + 5.5 * 60 * 60 * 1000).toISOString().slice(0, 10); // IST
+  return live.updated.slice(0, 10) < today ? { ...live, todayKwh: 0 } : live;
+}
+
+/**
  * plant/data's current_power reads 0 even while the plant produces (seen 16 Dec: 0 W at 10:31, curve 1.3 kW),
  * so watts come from the 5-minute power curve's newest point when it is from the same upload window.
  */

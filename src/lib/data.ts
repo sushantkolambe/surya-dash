@@ -1,11 +1,11 @@
-import { readFile } from "node:fs/promises";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { cacheLife } from "next/cache";
 import { connection } from "next/server";
 import { parseDaily, type Day } from "@/lib/daily";
-import { GROWATT, OPEN_METEO_FORECAST } from "@/lib/endpoints";
-import { isStale, settleForNight, withLatest } from "@/lib/latest";
-import { calibrate, expectedCurve, sunPerDay, type Hourly } from "@/lib/forecast";
+import { GROWATT, OPEN_METEO_FORECAST, OPEN_METEO_PAST } from "@/lib/endpoints";
+import { isStale, settleForNight, sinceMidnight, withLatest } from "@/lib/latest";
+import { calibrate, expectedCurve, health, healthSpans, sunPerDay, type Hourly } from "@/lib/forecast";
 import demoLive from "@data/demo/live.json";
 import demoPower from "@data/demo/power.json";
 
@@ -69,7 +69,12 @@ const toPoints = (raw: GrowattPower): PowerPoint[] =>
     .map((p) => ({ time: p.time, watts: p.power }))
     .sort((a, b) => a.time.localeCompare(b.time));
 
-const failed = (err: unknown) => ({ ok: false as const, error: err instanceof Error ? err.message : String(err) });
+// In production Next swaps the message of an error thrown in a cached function for a long notice and a digest;
+// the real one is in the server log.
+const failed = (err: unknown) => ({
+  ok: false as const,
+  error: err instanceof Error ? ("digest" in err ? "no usable answer from the source" : err.message) : String(err),
+});
 
 // The cached fetches throw on failure, so a failure is never cached in place of a good reading.
 // Growatt calls use the remote cache: plain "use cache" is per-instance memory, which Vercel drops between requests,
@@ -104,7 +109,8 @@ export async function getLive(): Promise<Result<Live>> {
   }
   const power = await getTodayPower();
   const now = Date.now();
-  return { ok: true, demo, data: settleForNight(power.ok ? withLatest(lastGood.live, power.data, now) : lastGood.live, now) };
+  const live = sinceMidnight(lastGood.live, now);
+  return { ok: true, demo, data: settleForNight(power.ok ? withLatest(live, power.data, now) : live, now) };
 }
 
 export async function getTodayPower(): Promise<Result<PowerPoint[]>> {
@@ -120,12 +126,10 @@ export async function getTodayPower(): Promise<Result<PowerPoint[]>> {
   return { ok: true, demo, data: lastGood.power!.data };
 }
 
-/** data/daily.csv changes only through the nightly sync commit, which redeploys the site. */
+/** Read afresh each time, so a pull or a sync shows at once; the synchronous read still lets Next prerender it. */
 export async function getDaily(): Promise<Result<Day[]>> {
-  "use cache";
-  cacheLife("days");
   try {
-    const csv = await readFile(path.join(process.cwd(), "data", "daily.csv"), "utf8");
+    const csv = readFileSync(path.join(process.cwd(), "data", "daily.csv"), "utf8");
     return { ok: true, demo: false, data: parseDaily(csv) };
   } catch (err) {
     return (err as NodeJS.ErrnoException).code === "ENOENT" ? { ok: true, demo: false, data: [] } : failed(err);
@@ -140,23 +144,27 @@ export type Forecast = {
   pastKwh: Record<string, number>;
 };
 
-/** Open-Meteo forecast for the panels, scaled by how this system did on the last 30 days. Null with under 7 days to scale by. */
-async function fetchForecast(lat: number, lon: number): Promise<Forecast | null> {
-  "use cache";
-  cacheLife({ stale: 300, revalidate: 3600, expire: 6 * 3600 }); // Open-Meteo's models update hourly
+/** Hourly sunlight on the tilted panels, for the dates `when` asks for. */
+async function fetchSun(url: string, lat: number, lon: number, when: Record<string, string>): Promise<Hourly> {
   const params = new URLSearchParams({
     latitude: String(lat),
     longitude: String(lon),
     hourly: "global_tilted_irradiance",
     tilt: process.env.PANEL_TILT || "18",
     azimuth: process.env.PANEL_AZIMUTH || "0", // 0 faces south, -90 east, 90 west
-    past_days: "31",
-    forecast_days: "2",
     timezone: "Asia/Kolkata",
+    ...when,
   });
-  const res = await fetch(`${OPEN_METEO_FORECAST}?${params}`, { signal: AbortSignal.timeout(10_000) });
+  const res = await fetch(`${url}?${params}`, { signal: AbortSignal.timeout(10_000) });
   if (!res.ok) throw new Error(`Open-Meteo answered HTTP ${res.status}`);
-  const { hourly } = (await res.json()) as { hourly: Hourly };
+  return ((await res.json()) as { hourly: Hourly }).hourly;
+}
+
+/** Open-Meteo forecast for the panels, scaled by how this system did on the last 30 days. Null with under 7 days to scale by. */
+async function fetchForecast(lat: number, lon: number): Promise<Forecast | null> {
+  "use cache";
+  cacheLife({ stale: 300, revalidate: 3600, expire: 6 * 3600 }); // Open-Meteo's models update hourly
+  const hourly = await fetchSun(OPEN_METEO_FORECAST, lat, lon, { past_days: "31", forecast_days: "3" }); // 3: until 05:30 IST Open-Meteo still counts from yesterday
   const daily = await getDaily();
   const sun = sunPerDay(hourly);
   const factor = daily.ok ? calibrate(daily.data, sun) : null;
@@ -171,14 +179,42 @@ async function fetchForecast(lat: number, lon: number): Promise<Forecast | null>
   };
 }
 
-export async function getForecast(): Promise<Result<Forecast | null>> {
-  // Demo shows a past day's curve, so today's forecast would not match it.
+/** Where the panels are; null when unset, and in demo, which shows a past day that today's weather would not match. */
+function site(): { lat: number; lon: number } | null {
   const lat = Number(process.env.SITE_LAT), lon = Number(process.env.SITE_LON);
-  if (demo || !process.env.SITE_LAT || !Number.isFinite(lat) || !Number.isFinite(lon)) return { ok: true, demo, data: null };
+  return demo || !process.env.SITE_LAT || !Number.isFinite(lat) || !Number.isFinite(lon) ? null : { lat, lon };
+}
+
+export async function getForecast(): Promise<Result<Forecast | null>> {
+  const at = site();
+  if (!at) return { ok: true, demo, data: null };
   try {
-    return { ok: true, demo, data: await fetchForecast(lat, lon) };
+    return { ok: true, demo, data: await fetchForecast(at.lat, at.lon) };
   } catch (err) {
     return failed(err);
+  }
+}
+
+async function fetchHealth(lat: number, lon: number, first: string, last: string): Promise<number | null> {
+  "use cache: remote";
+  cacheLife("days"); // keyed by the last synced day, so each nightly sync works it out afresh
+  const daily = await getDaily();
+  if (!daily.ok) throw new Error(daily.error);
+  const spans = healthSpans(first, last);
+  const hours = await Promise.all(spans.map((s) => fetchSun(OPEN_METEO_PAST, lat, lon, { start_date: s.start, end_date: s.end })));
+  return health(daily.data, new Map(hours.flatMap((h) => [...sunPerDay(h)])), spans);
+}
+
+/** Recent output for the sunlight it got, against the same weeks in earlier years: 1 is normal, null is unknown. */
+export async function getHealth(): Promise<number | null> {
+  const at = site();
+  const daily = await getDaily();
+  if (!at || !daily.ok || !daily.data.length) return null;
+  try {
+    return await fetchHealth(at.lat, at.lon, daily.data[0].date, daily.data.at(-1)!.date);
+  } catch (err) {
+    console.warn(`Health check skipped: ${failed(err).error}`); // a missing hint is not worth an error on the page
+    return null;
   }
 }
 

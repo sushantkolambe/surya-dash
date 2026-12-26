@@ -10,3 +10,6 @@ export const GROWATT = {
 };
 
 export const OPEN_METEO_FORECAST = "https://api.open-meteo.com/v1/forecast";
+
+/** The same models as the forecast, for past dates, so the two can be compared. */
+export const OPEN_METEO_PAST = "https://historical-forecast-api.open-meteo.com/v1/forecast";

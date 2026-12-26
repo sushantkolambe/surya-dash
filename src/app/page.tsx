@@ -2,8 +2,8 @@ import { Suspense } from "react";
 import { PowerCurve, YearGrid, kwhFmt } from "@/components/Charts";
 import { RadialProgress } from "@/components/ui/RadialProgress";
 import { HistoryCard, type Series } from "@/components/HistoryCard";
-import { getDaily, getForecast, getLive, getTodayPower, tariff } from "@/lib/data";
-import { aggregate, RANGES, type Range } from "@/lib/daily";
+import { getDaily, getForecast, getHealth, getLive, getTodayPower, tariff } from "@/lib/data";
+import { aggregate, RANGES, yearEarlier, type Day, type Range } from "@/lib/daily";
 
 const inr = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 });
 const wattsFmt = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 0 });
@@ -41,8 +41,21 @@ function Figure({ label, children }: { label: string; children: React.ReactNode 
   return (
     <div className="flex flex-col gap-0.5">
       <dt className="small">{label}</dt>
-      <dd className="font-display text-2xl leading-tight tabular-nums text-ink">{children}</dd>
+      <dd className="font-display text-2xl leading-tight lg:max-xl:text-xl tabular-nums text-ink">{children}</dd>
     </div>
+  );
+}
+
+/** Warns only once output is this far under normal; over 2024-26 a 10% line would have shown a quarter of the time. */
+const LOW = 0.85;
+
+async function Health() {
+  const health = await getHealth();
+  if (health === null || health >= LOW) return null;
+  return (
+    <p className="chip" title="Output for the sunlight of the last 3 weeks, against the same weeks in earlier years. Dust or new shade are the usual causes.">
+      {Math.round((1 - health) * 100)}% below normal, check panels
+    </p>
   );
 }
 
@@ -56,7 +69,7 @@ async function Now() {
         <RadialProgress
           value={d.watts}
           max={d.capacityKw * 1000}
-          size={150}
+          size="size-37.5 lg:max-xl:size-30"
           isLive={d.watts > 0 && !d.stale}
           label={`Power now, ${wattsFmt.format(d.watts)} of ${wattsFmt.format(d.capacityKw * 1000)} watts`}
         >
@@ -162,6 +175,26 @@ async function Year() {
   );
 }
 
+/** Days against the weather's forecast, months against the same month a year before; other ranges stand alone. */
+function compare(days: Day[], range: Range, bars: { key: string; kwh: number }[], past?: Record<string, number>): Series["compare"] {
+  if (range === "day" && past) {
+    const values = bars.map((b) => past[b.key] ?? null);
+    const known = bars.filter((b) => past[b.key] != null);
+    if (!known.length) return undefined;
+    const made = known.reduce((sum, b) => sum + b.kwh, 0) / known.reduce((sum, b) => sum + past[b.key], 0);
+    return { label: "expected", values, note: `Ink ticks: expected from the weather; ${Math.round(made * 100)}% of it made.` };
+  }
+  if (range === "month") {
+    const values = bars.map((b) => yearEarlier(days, b.key));
+    if (values.every((v) => v === null)) return undefined;
+    const year = days.at(-1)!.date.slice(0, 4);
+    const before = yearEarlier(days, year);
+    const change = before ? Math.round((aggregate(days, "year").at(-1)!.kwh / before - 1) * 100) : null;
+    const soFar = change === null ? "" : ` ${year} so far: ${change === 0 ? "level with" : `${Math.abs(change)}% ${change > 0 ? "more" : "less"} than`} ${Number(year) - 1}.`;
+    return { label: "a year before", values, note: `Ink ticks: the same days a year before.${soFar}` };
+  }
+}
+
 async function History({ searchParams }: { searchParams: PageProps<"/">["searchParams"] }) {
   const { range: raw } = await searchParams;
   const range: Range = RANGES.includes(raw as Range) ? (raw as Range) : "day";
@@ -178,8 +211,7 @@ async function History({ searchParams }: { searchParams: PageProps<"/">["searchP
         labels: bars.map((b) => b.label),
         total: bars.reduce((sum, b) => sum + b.kwh, 0),
         best: { label: best.label, kwh: best.kwh },
-        // only days reach back into the forecast's 31 days
-        expected: r === "day" && past ? bars.map((b) => past[b.key] ?? null) : undefined,
+        compare: compare(daily.data, r, bars, past),
       };
       return [r, s];
     }),
@@ -249,7 +281,12 @@ export default function Page({ searchParams }: PageProps<"/">) {
         {/* Phones stack the sections, so Now and Today reserve their full height: a placeholder, an error or a stale chip
             arriving later then moves nothing below them. On large screens the grid row already fixes their height. */}
         <section aria-labelledby="now" className="well animate-rise motion-reduce:animate-none flex flex-col gap-3 max-lg:min-h-108 lg:col-span-4 lg:row-start-1">
-          <h2 id="now" className="text-2xl">Now</h2>
+          <div className="flex items-center justify-between gap-4">
+            <h2 id="now" className="shrink-0 text-2xl">Now</h2>
+            <Suspense fallback={null}>
+              <Health />
+            </Suspense>
+          </div>
           <Suspense fallback={<Loading label="the live reading" className="flex-1" />}>
             <Now />
           </Suspense>
