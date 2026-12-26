@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { settleForNight, withLatest } from "./latest.ts";
+import { settleForNight, sinceMidnight, withLatest } from "./latest.ts";
 
 const live = { watts: 0, updated: "2026-12-14 08:00:10", stale: true, todayKwh: 1 };
 const at = (t: string) => Date.parse(`${t.replace(" ", "T")}+05:30`);
@@ -32,4 +32,9 @@ test("silence at night reads as 0 W, but silence by day or after a strong evenin
   assert.deepEqual(settle(15, "17:49", "2026-12-14 18:20"), { w: 15, stale: false, asleep: false }); // may still be uploading
   assert.deepEqual(settle(600, "17:05", "2026-12-14 18:30"), { w: 600, stale: true, asleep: false });
   assert.deepEqual(settle(15, "17:49", "2026-12-15 10:00"), { w: 15, stale: true, asleep: false }); // an outage, not night
+});
+
+test("yesterday's total is not today's: 0 from midnight IST until the first reading of the day", () => {
+  assert.equal(sinceMidnight(live, at("2026-12-14 23:59:00")).todayKwh, 1);
+  assert.equal(sinceMidnight(live, at("2026-12-15 00:01:00")).todayKwh, 0);
 });

@@ -18,8 +18,8 @@ type DotGraphCardProps = {
   caption: string;
   data: number[];
   labels: string[];
-  /** A tick per column at the value expected there, such as the forecast; null leaves a column without one. */
-  expected?: (number | null)[];
+  /** A tick per column at a value to compare with, such as the forecast; null leaves a column without one. */
+  compare?: { label: string; values: (number | null)[] };
   /** Index of the column drawn in the accent colour, such as the best period. */
   highlight?: number;
   tabs: string[];
@@ -28,7 +28,7 @@ type DotGraphCardProps = {
   format: (v: number) => string;
 };
 
-export function DotGraphCard({ title, value, unit, caption, data, labels, expected, highlight, tabs, tab, onTabChange, format }: DotGraphCardProps) {
+export function DotGraphCard({ title, value, unit, caption, data, labels, compare, highlight, tabs, tab, onTabChange, format }: DotGraphCardProps) {
   const counter = React.useRef<HTMLSpanElement>(null);
   const shownValue = React.useRef(0);
   const graph = React.useRef<HTMLDivElement>(null);
@@ -62,9 +62,9 @@ export function DotGraphCard({ title, value, unit, caption, data, labels, expect
     return () => ro.disconnect();
   }, []);
 
-  const max = Math.max(...data, ...(expected ?? []).map((e) => e ?? 0), 1);
-  const e = hover == null ? null : expected?.[hover];
-  const tip = hover == null ? null : { left: `${((hover + 0.5) / data.length) * 100}%`, text: `${labels[hover]} ${format(data[hover])} ${unit}${e != null ? `, ${format(e)} expected` : ""}` };
+  const max = Math.max(...data, ...(compare?.values ?? []).map((v) => v ?? 0), 1);
+  const mark = hover == null ? null : compare?.values[hover];
+  const tip = hover == null ? null : { left: `${((hover + 0.5) / data.length) * 100}%`, text: `${labels[hover]} ${format(data[hover])} ${unit}${mark != null ? `, ${format(mark)} ${compare!.label}` : ""}` };
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
@@ -126,8 +126,8 @@ export function DotGraphCard({ title, value, unit, caption, data, labels, expect
                     style={{ animationDelay: `${c * 20 + i * 40}ms` }}
                   />
                 ))}
-                {expected?.[c] != null && (
-                  <span className="absolute inset-x-px h-0.5 bg-ink" style={{ bottom: `${(expected[c]! / max) * rows * PITCH - 3}px` }} />
+                {compare?.values[c] != null && (
+                  <span className="absolute inset-x-px h-0.5 bg-ink" style={{ bottom: `${(compare.values[c]! / max) * rows * PITCH - 3}px` }} />
                 )}
               </div>
             );

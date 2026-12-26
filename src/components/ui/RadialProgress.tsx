@@ -19,8 +19,8 @@ const PERIOD_S = 2;
 type Props = {
   value: number;
   max: number;
-  /** Diameter in px. */
-  size: number;
+  /** The diameter, as a Tailwind size class. */
+  size: string;
   /** Run the travelling wave, e.g. only while power is flowing. */
   isLive: boolean;
   label: string;
@@ -53,8 +53,7 @@ export function RadialProgress({ value, max, size, isLive, label, children, tick
       aria-valuemax={max}
       aria-valuenow={Math.round(value)}
       aria-label={label}
-      className="relative inline-flex shrink-0 items-center justify-center"
-      style={{ width: size, height: size }}
+      className={`relative inline-flex shrink-0 items-center justify-center ${size}`}
     >
       <svg viewBox={`0 0 ${VIEWBOX} ${VIEWBOX}`} className="block size-full overflow-visible" aria-hidden="true">
         {ticks.map((t, i) => (

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { calibrate, expectedCurve, sunPerDay } from "./forecast.ts";
+import { calibrate, expectedCurve, health, healthSpans, sunPerDay } from "./forecast.ts";
 
 const hourly = {
   time: ["2026-12-16T11:00", "2026-12-16T12:00", "2026-12-17T12:00", "2026-12-17T13:00"],
@@ -28,4 +28,19 @@ test("the expected curve covers one day, each hour drawn at its middle", () => {
     { minutes: 630, watts: 800 },
     { minutes: 690, watts: 1200 },
   ]);
+});
+
+test("health compares the last 3 weeks with the same season in earlier years", () => {
+  const first = "2024-01-01", last = "2026-12-16";
+  const spans = healthSpans(first, last);
+  assert.deepEqual(spans[0], { start: "2026-11-26", end: last });
+  assert.equal(spans.length, 3); // this year, 2025 and 2024
+  const dates: string[] = [];
+  for (let t = Date.parse(first); t <= Date.parse(last); t += 864e5) dates.push(new Date(t).toISOString().slice(0, 10));
+  const sun = new Map(dates.map((d) => [d, 5]));
+  // summers do twice as well and must not count; the last 3 weeks make 8 kWh where December normally makes 10
+  const actual = dates.map((date) => ({ date, kwh: date >= "2026-11-26" ? 8 : /-(11|12)-/.test(date) ? 10 : 20 }));
+  assert.equal(health(actual, sun, spans), 0.8);
+  assert.equal(health(actual.slice(0, -10), sun, spans), null); // too few recent days
+  assert.equal(health(actual, sun, spans.slice(0, 1)), null); // no earlier year
 });
